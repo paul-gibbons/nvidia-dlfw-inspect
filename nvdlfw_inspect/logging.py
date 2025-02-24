@@ -256,3 +256,23 @@ def custom_assert(condition, message, level=logging.ERROR):
     if not condition:
         LOGGER.log_message(message, level=level)
         raise AssertionError(message)
+
+
+class WandbLogger(BaseLogger):
+    """
+    This logger will be used when a WandbLogger is provided by NeMo.
+    """
+    def __init__(self, wandb_logger):
+        super().__init__()
+        self.wandb_logger = wandb_logger
+
+    def log_scalar(self, name: str, value: float | int, iteration: int, **kwargs):
+        if self.wandb_logger is not None:
+            self.wandb_logger.log_metrics({name: value}, step=iteration)
+
+
+def wrap_wandb_logger(wandb_logger) -> WandbLogger:
+    """
+    Helper function to wrap a WandbLogger into BaseLogger format for logging.
+    """
+    return WandbLogger(wandb_logger)
