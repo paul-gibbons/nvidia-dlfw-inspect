@@ -15,6 +15,8 @@
 import pathlib
 from contextlib import suppress
 
+import pytest
+
 import torch
 
 import yaml
@@ -219,6 +221,50 @@ def test_config_parsing_dict():
     }
 
     debug_api.end_debug()
+
+
+def test_merge_different_features_same_layer():
+    cfg1 = ConfigSpec()
+    cfg1.initialize({"enabled": True, "layers": {"layer_name_regex_pattern": ".*"}})
+    cfg1.add_extension("base", {"LogTensorStats": {"enabled": True, "tensors": ["weight"]}})
+
+    cfg2 = ConfigSpec()
+    cfg2.initialize({"enabled": True, "layers": {"layer_name_regex_pattern": r".*\.router"}})
+    cfg2.add_extension("custom_ns", {"CustomFeature": {"enabled": True, "setting": "value"}})
+
+    ConfigManager.configs = [cfg1, cfg2]
+    ConfigManager.layer_name_to_config_cache.clear()
+
+    cfg_mlp = ConfigManager.get_config_for_layer("decoder.1.mlp.fc1")
+    assert "base" in cfg_mlp
+    assert "LogTensorStats" in cfg_mlp["base"]
+    assert "custom_ns" not in cfg_mlp
+
+    cfg_router = ConfigManager.get_config_for_layer("decoder.1.mlp.router")
+    assert "base" in cfg_router
+    assert "LogTensorStats" in cfg_router["base"]
+    assert "custom_ns" in cfg_router
+    assert "CustomFeature" in cfg_router["custom_ns"]
+
+    ConfigManager.reset()
+
+
+def test_merge_same_feature_errors():
+    cfg1 = ConfigSpec()
+    cfg1.initialize({"enabled": True, "layers": {"layer_name_regex_pattern": ".*"}})
+    cfg1.add_extension("base", {"LogTensorStats": {"enabled": True, "tensors": ["weight"]}})
+
+    cfg2 = ConfigSpec()
+    cfg2.initialize({"enabled": True, "layers": {"layer_name_regex_pattern": r".*\.router"}})
+    cfg2.add_extension("base", {"LogTensorStats": {"enabled": True, "tensors": ["gradient"]}})
+
+    ConfigManager.configs = [cfg1, cfg2]
+    ConfigManager.layer_name_to_config_cache.clear()
+
+    with pytest.raises(ValueError, match="Feature 'LogTensorStats' targets layer"):
+        ConfigManager.get_config_for_layer("decoder.1.mlp.router")
+
+    ConfigManager.reset()
 
 
 if __name__ == "__main__":

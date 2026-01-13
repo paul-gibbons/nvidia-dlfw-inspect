@@ -229,12 +229,18 @@ class ConfigManager:
         layer_config = {}
         for config in cls.configs:
             if is_layer_in_cfg(layer_name, config):
-                if layer_config == {}:
-                    layer_config = config.extension_config
-                else:
-                    raise ValueError(
-                        f"[NVDLFW INSPECT ERROR] Found multiple debug configs targeting the same layer(s): {layer_name}."
-                    )
+                for ext_name, ext_config in config.extension_config.items():
+                    if ext_name not in layer_config:
+                        layer_config[ext_name] = {}
+
+                    for feat_name, feat_cfg in ext_config.items():
+                        if feat_name in layer_config[ext_name]:
+                            raise ValueError(
+                                f"[NVDLFW INSPECT ERROR] Feature '{feat_name}' targets layer "
+                                f"'{layer_name}' in multiple config blocks. "
+                                "Merge these into a single config block."
+                            )
+                        layer_config[ext_name][feat_name] = feat_cfg
 
         cls.layer_name_to_config_cache[layer_name] = layer_config
         return layer_config
